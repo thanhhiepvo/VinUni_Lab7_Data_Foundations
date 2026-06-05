@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 from src.agent import KnowledgeBaseAgent
+from src.chunking import RecursiveChunker
 from src.embeddings import (
     EMBEDDING_PROVIDER_ENV,
     LOCAL_EMBEDDING_MODEL,
@@ -17,6 +19,10 @@ from src.embeddings import (
 )
 from src.models import Document
 from src.store import EmbeddingStore
+
+DEFAULT_FILES = [
+    "data/smart_home_technology_guide.md",
+]
 
 SAMPLE_FILES = [
     "data/python_intro.txt",
@@ -56,15 +62,51 @@ def load_documents_from_files(file_paths: list[str]) -> list[Document]:
     return documents
 
 
+def chunk_documents(documents: list[Document], chunk_size: int = 600) -> list[Document]:
+    """Split loaded files into retrieval-sized chunks with section metadata."""
+    chunker = RecursiveChunker(chunk_size=chunk_size)
+    chunked: list[Document] = []
+
+    for document in documents:
+        for index, content in enumerate(chunker.chunk(document.content)):
+            heading = re.search(r"## ([^\n]+)", content)
+            section = heading.group(1).strip() if heading else "Introduction"
+            chunked.append(
+                Document(
+                    id=f"{document.id}_chunk_{index:03d}",
+                    content=content,
+                    metadata={
+                        **document.metadata,
+                        "doc_id": document.id,
+                        "section": section,
+                        "topic": "smart_home",
+                        "lang": "en",
+                        "category": "reference",
+                    },
+                )
+            )
+
+    return chunked
+
+
 def demo_llm(prompt: str) -> str:
     """A simple mock LLM for manual RAG testing."""
     preview = prompt[:400].replace("\n", " ")
     return f"[DEMO LLM] Generated answer from prompt preview: {preview}..."
 
 
-def run_manual_demo(question: str | None = None, sample_files: list[str] | None = None) -> int:
-    files = sample_files or SAMPLE_FILES
-    query = question or "Summarize the key information from the loaded files."
+def run_manual_demo(
+    question: str | None = None,
+    sample_files: list[str] | None = None,
+    use_group_dataset: bool = True,
+) -> int:
+    if sample_files is not None:
+        files = sample_files
+    elif use_group_dataset:
+        files = DEFAULT_FILES
+    else:
+        files = SAMPLE_FILES
+    query = question or "What protocols are commonly used in smart home products?"
 
     print("=== Manual File Test ===")
     print("Accepted file types: .md, .txt")
@@ -82,6 +124,10 @@ def run_manual_demo(question: str | None = None, sample_files: list[str] | None 
     print(f"\nLoaded {len(docs)} documents")
     for doc in docs:
         print(f"  - {doc.id}: {doc.metadata['source']}")
+
+    if use_group_dataset and sample_files is None:
+        docs = chunk_documents(docs)
+        print(f"Chunked into {len(docs)} retrieval units (RecursiveChunker, size=600)")
 
     load_dotenv(override=False)
     provider = os.getenv(EMBEDDING_PROVIDER_ENV, "mock").strip().lower()
