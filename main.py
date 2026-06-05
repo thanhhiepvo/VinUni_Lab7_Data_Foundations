@@ -17,6 +17,7 @@ from src.embeddings import (
 )
 from src.models import Document
 from src.store import EmbeddingStore
+from src.chunking import RecursiveChunker
 
 SAMPLE_FILES = [
     "data/python_intro.txt",
@@ -100,22 +101,55 @@ def run_manual_demo(question: str | None = None, sample_files: list[str] | None 
 
     print(f"\nEmbedding backend: {getattr(embedder, '_backend_name', embedder.__class__.__name__)}")
 
+    # --- ÁP DỤNG THUẬT TOÁN CHUNKING ---
+    chunker = RecursiveChunker(chunk_size=300)
+    chunked_docs = []
+    for doc in docs:
+        chunks = chunker.chunk(doc.content)
+        for i, chunk_text in enumerate(chunks):
+            chunked_docs.append(Document(
+                id=f"{doc.id}_chunk{i}",
+                content=chunk_text,
+                metadata=doc.metadata
+            ))
+
+    print(f"\nApplied RecursiveChunker: generated {len(chunked_docs)} chunks from {len(docs)} documents.")
+
     store = EmbeddingStore(collection_name="manual_test_store", embedding_fn=embedder)
-    store.add_documents(docs)
+    store.add_documents(chunked_docs)
 
-    print(f"\nStored {store.get_collection_size()} documents in EmbeddingStore")
-    print("\n=== EmbeddingStore Search Test ===")
-    print(f"Query: {query}")
-    search_results = store.search(query, top_k=3)
-    for index, result in enumerate(search_results, start=1):
-        print(f"{index}. score={result['score']:.3f} source={result['metadata'].get('source')}")
-        print(f"   content preview: {result['content'][:120].replace(chr(10), ' ')}...")
+    print(f"Stored {store.get_collection_size()} chunks in EmbeddingStore")
 
-    print("\n=== KnowledgeBaseAgent Test ===")
+    # --- 5 CÂU HỎI THỬ NGHIỆM RETRIEVAL (EMBEDDING SEARCH) ---
+    test_queries = [
+        "What are the best practices for vector stores and chunking?",
+        "How does cosine similarity compute the distance between embeddings?",
+        "What are common challenges with Vietnamese retrieval in RAG?",
+        "Why is it necessary to chunk documents before embedding?",
+        "How does Retrieval-Augmented Generation (RAG) overcome LLM limitations?"
+    ]
+    
+    if question:
+        test_queries.insert(0, question)
+
+    print("\n=== 5 Questions Retrieval Test (Embedding Search) ===")
+    for idx, q in enumerate(test_queries[:5], 1): # Chỉ lấy 5 câu để thử nghiệm
+        print(f"\n[Query {idx}]: {q}")
+        search_results = store.search(q, top_k=3)
+        for index, result in enumerate(search_results, start=1):
+            print(f"  {index}. score={result['score']:.3f} source={result['metadata'].get('source')}")
+            preview = result['content'][:120].replace(chr(10), ' ')
+            try:
+                print(f"     preview: {preview}...")
+            except UnicodeEncodeError:
+                print(f"     preview: {preview.encode(sys.stdout.encoding, errors='replace').decode(sys.stdout.encoding)}...")
+
+    print("\n=== KnowledgeBaseAgent Test (with Query 1) ===")
     agent = KnowledgeBaseAgent(store=store, llm_fn=demo_llm)
-    print(f"Question: {query}")
+    test_q = test_queries[0]
+    print(f"Question: {test_q}")
     print("Agent answer:")
-    print(agent.answer(query, top_k=3))
+    print(agent.answer(test_q, top_k=3))
     return 0
 
 
