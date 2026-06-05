@@ -1,24 +1,38 @@
 from __future__ import annotations
 
-from typing import Any, Callable
+import re
+from typing import Any, Callable, Protocol
 
-from .chunking import _dot
+from .chunking import RecursiveChunker, compute_similarity
 from .embeddings import _mock_embed
 from .models import Document
+
+_SECTION_HEADING = re.compile(r"^#{2,3}\s+(.+)$", re.MULTILINE)
+
+
+class TextChunker(Protocol):
+    """Protocol for chunking strategies used by EmbeddingStore."""
+
+    def chunk(self, text: str) -> list[str]:
+        ...
 
 
 class EmbeddingStore:
     """
     A vector store for text chunks.
 
-    Tries to use ChromaDB if available; falls back to an in-memory store.
-    The embedding_fn parameter allows injection of mock embeddings for tests.
+    Defaults to in-memory storage with cosine similarity search.
+    Documents passed to add_documents are split via a chunker before embedding.
     """
 
     def __init__(
         self,
         collection_name: str = "documents",
         embedding_fn: Callable[[str], list[float]] | None = None,
+        chunker: TextChunker | None = None,
+        auto_chunk: bool = True,
+        chunk_size: int = 600,
+        use_chroma: bool = False,
     ) -> None:
         self._embedding_fn = embedding_fn or _mock_embed
         self._collection_name = collection_name
@@ -28,32 +42,106 @@ class EmbeddingStore:
         self._client = None
         self._next_index = 0
 
-        try:
-            import chromadb
+        if chunker is not None:
+            self._chunker: TextChunker | None = chunker
+        elif auto_chunk:
+            self._chunker = RecursiveChunker(chunk_size=chunk_size)
+        else:
+            self._chunker = None
 
-            self._client = chromadb.Client()
-            self._collection = self._client.get_or_create_collection(name=collection_name)
-            self._use_chroma = True
-        except Exception:
-            self._use_chroma = False
-            self._collection = None
-            self._client = None
+        if use_chroma:
+            try:
+                import chromadb
 
-    def _make_record(self, doc: Document) -> dict[str, Any]:
+                self._client = chromadb.Client()
+                self._collection = self._client.get_or_create_collection(name=collection_name)
+                self._use_chroma = True
+            except Exception:
+                self._use_chroma = False
+                self._collection = None
+                self._client = None
+
+    def _infer_section(self, content: str) -> str | None:
+        match = _SECTION_HEADING.search(content)
+        return match.group(1).strip() if match else None
+
+    def _expand_to_chunks(self, doc: Document) -> list[Document]:
+        """Split a document into chunk Documents, or return it unchanged."""
+        if self._chunker is None:
+            parent_id = doc.metadata.get("doc_id", doc.id)
+            return [
+                Document(
+                    id=doc.id,
+                    content=doc.content,
+                    metadata={**doc.metadata, "doc_id": parent_id},
+                )
+            ]
+
+        pieces = self._chunker.chunk(doc.content)
+        if not pieces:
+            return []
+
+        parent_id = doc.metadata.get("doc_id", doc.id)
+        if len(pieces) == 1:
+            return [self._chunk_to_document(doc, pieces[0], parent_id=parent_id, index=0, total=1)]
+
+        return [
+            self._chunk_to_document(doc, piece, parent_id=parent_id, index=index, total=len(pieces))
+            for index, piece in enumerate(pieces)
+        ]
+
+    def _chunk_to_document(
+        self,
+        parent: Document,
+        content: str,
+        *,
+        parent_id: str,
+        index: int,
+        total: int,
+    ) -> Document:
+        metadata = {**parent.metadata, "doc_id": parent_id, "chunk_index": index}
+        section = self._infer_section(content)
+        if section:
+            metadata["section"] = section
+
+        chunk_id = parent.id if total == 1 else f"{parent_id}_chunk_{index:03d}"
+        return Document(id=chunk_id, content=content.strip(), metadata=metadata)
+
+    def _embed_texts(self, texts: list[str]) -> list[list[float]]:
+        embed_batch = getattr(self._embedding_fn, "embed_batch", None)
+        if callable(embed_batch):
+            return embed_batch(texts)
+        return [self._embedding_fn(text) for text in texts]
+
+    def _make_record(self, doc: Document, embedding: list[float] | None = None) -> dict[str, Any]:
         record_id = doc.id if doc.id else f"chunk_{self._next_index}"
-        metadata = {**doc.metadata, "doc_id": doc.id}
+        metadata = dict(doc.metadata)
+        metadata.setdefault("doc_id", metadata.get("doc_id", doc.id))
+        vector = embedding if embedding is not None else self._embedding_fn(doc.content)
         return {
             "id": record_id,
             "content": doc.content,
-            "embedding": self._embedding_fn(doc.content),
+            "embedding": vector,
             "metadata": metadata,
         }
+
+    def _add_record(self, record: dict[str, Any]) -> None:
+        if self._use_chroma and self._collection is not None:
+            self._collection.add(
+                ids=[record["id"]],
+                documents=[record["content"]],
+                embeddings=[record["embedding"]],
+                metadatas=[record["metadata"]],
+            )
+        else:
+            self._store.append(record)
+        self._next_index += 1
 
     def _search_records(self, query: str, records: list[dict[str, Any]], top_k: int) -> list[dict[str, Any]]:
         query_embedding = self._embedding_fn(query)
         scored: list[dict[str, Any]] = []
         for record in records:
-            score = _dot(query_embedding, record["embedding"])
+            score = compute_similarity(query_embedding, record["embedding"])
             scored.append(
                 {
                     "id": record["id"],
@@ -67,29 +155,25 @@ class EmbeddingStore:
 
     def add_documents(self, docs: list[Document]) -> None:
         """
-        Embed each document's content and store it.
+        Chunk (if configured), batch-embed, and store each document.
 
-        For ChromaDB: use collection.add(ids=[...], documents=[...], embeddings=[...])
-        For in-memory: append dicts to self._store
+        Each input Document may produce multiple stored chunks. All chunks
+        from the same parent share metadata['doc_id'] for delete_document().
         """
+        chunk_docs: list[Document] = []
         for doc in docs:
-            record = self._make_record(doc)
-            if self._use_chroma and self._collection is not None:
-                self._collection.add(
-                    ids=[record["id"]],
-                    documents=[record["content"]],
-                    embeddings=[record["embedding"]],
-                    metadatas=[record["metadata"]],
-                )
-            else:
-                self._store.append(record)
-            self._next_index += 1
+            chunk_docs.extend(self._expand_to_chunks(doc))
+
+        if not chunk_docs:
+            return
+
+        embeddings = self._embed_texts([chunk.content for chunk in chunk_docs])
+        for chunk_doc, embedding in zip(chunk_docs, embeddings):
+            self._add_record(self._make_record(chunk_doc, embedding))
 
     def search(self, query: str, top_k: int = 5) -> list[dict[str, Any]]:
         """
-        Find the top_k most similar documents to query.
-
-        For in-memory: compute dot product of query embedding vs all stored embeddings.
+        Find the top_k most similar chunks to query using cosine similarity.
         """
         if self._use_chroma and self._collection is not None:
             query_embedding = self._embedding_fn(query)

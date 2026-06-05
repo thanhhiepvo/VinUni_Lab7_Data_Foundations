@@ -135,7 +135,7 @@ Giải thích cách tiếp cận của bạn khi implement các phần chính tr
 ### EmbeddingStore
 
 **`add_documents` + `search`** — approach:
-> Mỗi document được embed bằng `embedding_fn`, lưu record gồm `id`, `content`, `embedding`, `metadata` (kèm `doc_id`). Search embed query rồi tính dot product với từng vector đã lưu, sort giảm dần và trả top-k. Fallback in-memory khi ChromaDB không khả dụng.
+> `add_documents` gọi `_expand_to_chunks()` với `RecursiveChunker` mặc định (`chunk_size=600`, có thể inject chunker khác). Mỗi chunk nhận `doc_id` gốc, `chunk_index`, và `section` (từ heading `##` trong markdown). Sau đó embed và lưu record. Search embed query rồi tính dot product, sort giảm dần và trả top-k. Fallback in-memory khi ChromaDB không khả dụng.
 
 **`search_with_filter` + `delete_document`** — approach:
 > Filter trước: chỉ giữ records có metadata khớp toàn bộ key-value trong `metadata_filter`, rồi search trên tập đã lọc. `delete_document` loại bỏ mọi record có `metadata['doc_id']` trùng, trả `True` nếu có ít nhất một record bị xóa.

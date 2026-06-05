@@ -16,6 +16,12 @@ class MockEmbedder:
         self._backend_name = "mock embeddings fallback"
 
     def __call__(self, text: str) -> list[float]:
+        return self.embed_batch([text])[0]
+
+    def embed_batch(self, texts: list[str]) -> list[list[float]]:
+        return [self._embed_one(text) for text in texts]
+
+    def _embed_one(self, text: str) -> list[float]:
         digest = hashlib.md5(text.encode()).hexdigest()
         seed = int(digest, 16)
         vector = []
@@ -37,10 +43,15 @@ class LocalEmbedder:
         self.model = SentenceTransformer(model_name)
 
     def __call__(self, text: str) -> list[float]:
-        embedding = self.model.encode(text, normalize_embeddings=True)
-        if hasattr(embedding, "tolist"):
-            return embedding.tolist()
-        return [float(value) for value in embedding]
+        return self.embed_batch([text])[0]
+
+    def embed_batch(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        embeddings = self.model.encode(texts, normalize_embeddings=True)
+        if hasattr(embeddings, "tolist"):
+            return embeddings.tolist()
+        return [[float(value) for value in row] for row in embeddings]
 
 
 class OpenAIEmbedder:
@@ -54,8 +65,13 @@ class OpenAIEmbedder:
         self.client = OpenAI()
 
     def __call__(self, text: str) -> list[float]:
-        response = self.client.embeddings.create(model=self.model_name, input=text)
-        return [float(value) for value in response.data[0].embedding]
+        return self.embed_batch([text])[0]
+
+    def embed_batch(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        response = self.client.embeddings.create(model=self.model_name, input=texts)
+        return [[float(value) for value in item.embedding] for item in response.data]
 
 
 _mock_embed = MockEmbedder()

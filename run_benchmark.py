@@ -65,28 +65,6 @@ def get_embedder():
     return _mock_embed
 
 
-def load_chunked_documents(text: str, source: str) -> list[Document]:
-    chunker = RecursiveChunker(chunk_size=CHUNK_SIZE)
-    documents: list[Document] = []
-    for index, chunk in enumerate(chunker.chunk(text)):
-        heading = re.search(r"## ([^\n]+)", chunk)
-        section = heading.group(1).strip() if heading else "Introduction"
-        documents.append(
-            Document(
-                id=f"smart_home_chunk_{index:03d}",
-                content=chunk,
-                metadata={
-                    "source": source,
-                    "topic": "smart_home",
-                    "lang": "en",
-                    "category": "reference",
-                    "section": section,
-                },
-            )
-        )
-    return documents
-
-
 def demo_llm(prompt: str) -> str:
     context_start = prompt.find("Context:\n")
     question_start = prompt.find("Question:")
@@ -120,9 +98,26 @@ def run_benchmark() -> int:
     print(f"Embedding backend: {backend}")
     print_chunking_summary(text)
 
-    store = EmbeddingStore(collection_name="smart_home_group_benchmark", embedding_fn=embedder)
-    documents = load_chunked_documents(text, str(DATA_FILE))
-    store.add_documents(documents)
+    store = EmbeddingStore(
+        collection_name="smart_home_group_benchmark",
+        embedding_fn=embedder,
+        chunk_size=CHUNK_SIZE,
+        use_chroma=False,
+    )
+    store.add_documents(
+        [
+            Document(
+                id="smart_home_technology_guide",
+                content=text,
+                metadata={
+                    "source": str(DATA_FILE),
+                    "topic": "smart_home",
+                    "lang": "en",
+                    "category": "reference",
+                },
+            )
+        ]
+    )
     agent = KnowledgeBaseAgent(store=store, llm_fn=demo_llm)
 
     print(f"\nIndexed {store.get_collection_size()} chunks")
