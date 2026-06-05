@@ -25,6 +25,7 @@ _mock_embed = getattr(_m, '_mock_embed')
 FixedSizeChunker = getattr(_m, 'FixedSizeChunker')
 SentenceChunker = getattr(_m, 'SentenceChunker')
 RecursiveChunker = getattr(_m, 'RecursiveChunker')
+SectionAwareChunker = getattr(_m, 'SectionAwareChunker')
 ChunkingStrategyComparator = getattr(_m, 'ChunkingStrategyComparator')
 MockEmbedder = getattr(_m, 'MockEmbedder')
 template = _m
@@ -52,7 +53,7 @@ class TestProjectStructure(unittest.TestCase):
 class TestClassBasedInterfaces(unittest.TestCase):
 
     def test_chunker_classes_exist(self):
-        self.assertTrue(all([FixedSizeChunker, SentenceChunker, RecursiveChunker, ChunkingStrategyComparator]))
+        self.assertTrue(all([FixedSizeChunker, SentenceChunker, RecursiveChunker, SectionAwareChunker, ChunkingStrategyComparator]))
 
     def test_mock_embedder_exists(self):
         embedder = MockEmbedder()
@@ -144,6 +145,29 @@ class TestRecursiveChunker(unittest.TestCase):
         self.assertGreaterEqual(len(chunks), 1)
 
 
+class TestSectionAwareChunker(unittest.TestCase):
+
+    def test_preserves_markdown_headings(self):
+        text = (
+            "# Billing\n"
+            "Billing errors should include an invoice id and payment status.\n\n"
+            "## Password Recovery\n"
+            "Password recovery steps should name the exact reset page."
+        )
+        chunks = SectionAwareChunker(chunk_size=90).chunk(text)
+        self.assertTrue(any("# Billing" in chunk for chunk in chunks))
+        self.assertTrue(any("## Password Recovery" in chunk for chunk in chunks))
+
+    def test_plain_text_uses_paragraph_boundaries(self):
+        text = (
+            "First paragraph explains vector stores and similarity search.\n\n"
+            "Second paragraph explains metadata filters and retrieval precision."
+        )
+        chunks = SectionAwareChunker(chunk_size=80).chunk(text)
+        self.assertGreaterEqual(len(chunks), 2)
+        self.assertTrue(all(isinstance(chunk, str) for chunk in chunks))
+
+
 class TestEmbeddingStore(unittest.TestCase):
 
     def _make_store(self) -> EmbeddingStore:
@@ -203,6 +227,70 @@ class TestEmbeddingStore(unittest.TestCase):
         results = store.search("document", top_k=5)
         scores = [r["score"] for r in results]
         self.assertEqual(scores, sorted(scores, reverse=True))
+
+
+class TestRetrievalOnlyQuestionBenchmark(unittest.TestCase):
+
+    def setUp(self):
+        docs = [
+            Document(
+                id="vector",
+                content=(
+                    "# Vector Search\n"
+                    "Vector stores embed each chunk and rank query vectors by similarity. "
+                    "Retrieval search returns the nearest chunks for a user question."
+                ),
+                metadata={"source": "vector.md", "department": "engineering"},
+            ),
+            Document(
+                id="support",
+                content=(
+                    "# Support Playbook\n"
+                    "Support articles for billing errors, password recovery, and account setup "
+                    "should name the exact page, button, or log source that agents inspect."
+                ),
+                metadata={"source": "support.txt", "department": "support"},
+            ),
+            Document(
+                id="metadata_vi",
+                content=(
+                    "# Metadata Retrieval\n"
+                    "Metadata filter giúp hệ thống lọc theo phòng ban, ngôn ngữ, độ nhạy cảm "
+                    "và tránh lấy nhầm tài liệu không liên quan."
+                ),
+                metadata={"source": "metadata_vi.md", "department": "engineering", "lang": "vi"},
+            ),
+        ]
+        self.questions = [
+            ("How do vector stores rank a user question?", "vector"),
+            ("How should support articles describe billing troubleshooting?", "support"),
+            ("Khi nào metadata filter giúp tránh lấy nhầm tài liệu?", "metadata_vi"),
+        ]
+        self.store = EmbeddingStore(collection_name="retrieval_only_questions", embedding_fn=_mock_embed)
+        self.chunk_docs = self.store.add_chunked_documents(docs, SectionAwareChunker(chunk_size=120))
+
+    def test_chunked_documents_are_indexed_with_metadata(self):
+        self.assertEqual(self.store.get_collection_size(), len(self.chunk_docs))
+        for chunk_doc in self.chunk_docs:
+            self.assertIn("doc_id", chunk_doc.metadata)
+            self.assertIn("chunk_index", chunk_doc.metadata)
+
+    def test_grouped_questions_return_results(self):
+        grouped_results = self.store.search_questions(
+            [question for question, _expected_doc_id in self.questions],
+            top_k=3,
+        )
+        self.assertEqual(len(grouped_results), len(self.questions))
+        for item in grouped_results:
+            self.assertIn("question", item)
+            self.assertIn("results", item)
+            self.assertGreater(len(item["results"]), 0)
+
+    def test_expected_document_is_in_top_three(self):
+        for question, expected_doc_id in self.questions:
+            results = self.store.search(question, top_k=3)
+            doc_ids = {result["metadata"]["doc_id"] for result in results}
+            self.assertIn(expected_doc_id, doc_ids)
 
 
 class TestKnowledgeBaseAgent(unittest.TestCase):
