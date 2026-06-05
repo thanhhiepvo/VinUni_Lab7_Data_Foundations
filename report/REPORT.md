@@ -1,8 +1,8 @@
 # Báo Cáo Lab 7: Embedding & Vector Store
 
-**Họ tên:** [Tên sinh viên]
-**Nhóm:** [Tên nhóm]
-**Ngày:** [Ngày nộp]
+**Họ tên:** Võ Thanh Hiệp
+**Nhóm:** C4
+**Ngày:** 05/06/2026
 
 ---
 
