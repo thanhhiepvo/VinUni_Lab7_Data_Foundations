@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ Thống Trợ Lý Trí Tu thức BHYT & Chuyển Đổi Số</title>
+    <!-- Modern Outfit & Inter font từ Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Thanh Điều Hướng Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="gemini-logo">
+                    <span class="logo-sparkle">✦</span>
+                    <h2>Gemini RAG</h2>
+                </div>
+                <p class="subtitle">Hệ Thống Hỏi Đáp Tri Thức</p>
+            </div>
+            
+            <nav class="nav-menu">
+                <button class="nav-item active" data-tab="chunking-tab">
+                    <span class="nav-icon">📥</span> Nạp Dữ Liệu
+                </button>
+                <button class="nav-item" data-tab="playground-tab" id="nav-chat-tab" disabled>
+                    <span class="nav-icon">💬</span> Hỏi Đáp Trợ Lý
+                </button>
+            </nav>
+
+            <div class="env-status-card">
+                <div class="status-header">
+                    <span class="status-dot-label">Trạng Thái API:</span>
+                    <span id="api-status-badge" class="badge badge-warning">Đang kiểm tra...</span>
+                </div>
+                <div class="model-info mt-2">
+                    <div class="model-row">
+                        <span class="lbl">Embedding:</span>
+                        <span id="env-embedding-model" class="val">-</span>
+                    </div>
+                    <div class="model-row">
+                        <span class="lbl">Mô hình LLM:</span>
+                        <span id="env-llm-model" class="val">-</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Không Gian Làm Việc Chính -->
+        <main class="main-content">
+            <!-- Header bar -->
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1 id="page-title">Nạp Dữ Liệu Vào Hệ Thống</h1>
+                    <p class="text-muted" id="page-subtitle">Chọn tệp dữ liệu từ thư mục để xử lý phân tách và lưu vào cơ sở dữ liệu vector.</p>
+                </div>
+            </header>
+
+            <!-- TAB 1: NẠP DỮ LIỆU -->
+            <section id="chunking-tab" class="tab-pane active">
+                <div class="workspace-grid">
+                    <!-- Trái: Chọn tài liệu và thực hiện -->
+                    <div class="card config-panel">
+                        <div class="card-header">
+                            <h3>Chọn Tài Liệu Đầu Vào</h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="form-group">
+                                <label for="doc-select">Danh sách Tệp Dữ Liệu (.txt, .md)</label>
+                                <select id="doc-select" class="form-select btn-block" style="padding: 12px;">
+                                    <option value="">-- Chọn tài liệu --</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="strategy-select">Phương Pháp Phân Tách (Chunking Strategy)</label>
+                                <select id="strategy-select" class="form-select btn-block" style="padding: 12px;">
+                                    <option value="by_sentences" selected>Sentence Boundary Chunker (Tách theo câu)</option>
+                                    <option value="fixed_size">Fixed Size Chunker (Ký tự cố định, size 500, overlap 50)</option>
+                                    <option value="recursive">Recursive Separator Chunker (Tách đệ quy, size 500)</option>
+                                    <option value="legal_structural">Legal Structural Chunker (Tách theo Chương/Mục/Điều luật)</option>
+                                </select>
+                            </div>
+
+                            <!-- Hidden parameters referenced by JS code -->
+                            <div class="hidden">
+                                <input type="range" id="param-chunk-size" value="500">
+                                <input type="range" id="param-overlap" value="50">
+                                <input type="range" id="param-sentences" value="3">
+                            </div>
+
+                            <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 15px;">
+                                <button id="btn-run-chunk" class="btn btn-primary btn-block" style="font-size: 14px; padding: 12px;">
+                                    🚀 Thực Hiện Nạp Dữ Liệu
+                                </button>
+                                <button id="btn-delete-doc" class="btn btn-secondary btn-block" style="font-size: 14px; padding: 12px; border-color: var(--danger); color: var(--danger); background-color: rgba(239, 68, 68, 0.05);">
+                                    🗑️ Xóa Dữ Liệu Đã Nạp
+                                </button>
+                            </div>
+
+                            <div class="indexing-status mt-4 hidden" id="index-success-indicator">
+                                <div class="alert alert-success">
+                                    <strong>Nạp dữ liệu thành công!</strong> Hệ thống đã lưu <span id="indexed-count">0</span> chunks vào vector store. Hãy chuyển sang tab **Hỏi Đáp Trợ Lý**.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Phải: Thống kê & Danh sách chunk -->
+                    <div class="card result-panel flex-grow">
+                        <div class="card-header space-between">
+                            <h3>Nội Dung Dữ Liệu Đã Phân Tách</h3>
+                            <div class="stats-summary">
+                                <div class="stat-badge">
+                                    <span class="stat-lbl">Tổng số Chunks:</span>
+                                    <span id="stat-count" class="stat-val">-</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-body scroll-panel">
+                            <div id="chunks-container" class="chunks-grid">
+                                <div class="empty-state">
+                                    <span class="empty-icon">📁</span>
+                                    <p>Chọn tài liệu từ danh sách bên trái và bấm nút "Thực Hiện Nạp Dữ Liệu" để bắt đầu.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 2: HỎI ĐÁP TRỢ LÝ -->
+            <section id="playground-tab" class="tab-pane">
+                <div class="workspace-grid">
+                    <!-- Trái: Khung đặt câu hỏi -->
+                    <div class="card search-control-card">
+                        <div class="card-header">
+                            <h3>Đặt Câu Hỏi Trực Tuyến</h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="form-group">
+                                <label for="query-input">Nội dung câu hỏi</label>
+                                <textarea id="query-input" rows="5" class="form-control btn-block" style="resize: none;" placeholder="Nhập câu hỏi của bạn về nội dung tài liệu đã nạp ở đây..."></textarea>
+                            </div>
+
+                            <!-- Ẩn cấu hình nâng cao để giao diện gọn gàng, dùng mặc định -->
+                            <div class="hidden">
+                                <select id="search-top-k">
+                                    <option value="3" selected>3</option>
+                                </select>
+                                <select id="search-filter-dept">
+                                    <option value="" selected></option>
+                                </select>
+                            </div>
+
+                            <button id="btn-run-query" class="btn btn-primary btn-block" style="font-size: 15px; padding: 14px;">
+                                💬 Gửi Câu Hỏi Cho Trợ Lý
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Phải: Trả lời & Nguồn trích xuất -->
+                    <div class="rag-results-area">
+                        <!-- Trả lời từ mô hình LLM -->
+                        <div class="card agent-card">
+                            <div class="card-header">
+                                <div class="title-with-sparkle">
+                                    <span class="sparkle">✦</span>
+                                    <h3>Câu Trả Lời Trực Tuyến từ Gemini</h3>
+                                </div>
+                            </div>
+                            <div class="card-body agent-body">
+                                <div id="agent-response-box" class="agent-response-content">
+                                    <p class="text-muted">Nhập câu hỏi ở khung bên trái và bấm gửi để nhận câu trả lời dựa trên tài liệu đã nạp.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Chunks liên quan tìm được -->
+                        <div class="card retrieved-chunks-card">
+                            <div class="card-header">
+                                <h3>Nguồn Dữ Liệu Đối Chiếu (Source Chunks)</h3>
+                            </div>
+                            <div class="card-body scroll-panel">
+                                <div id="retrieved-chunks-container" class="retrieved-grid">
+                                    <div class="empty-state">
+                                        <p>Chưa có câu hỏi nào được thực hiện.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+    <script src="app.js"></script>
+</body>
+</html>

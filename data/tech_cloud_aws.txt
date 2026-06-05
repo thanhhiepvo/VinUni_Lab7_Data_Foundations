@@ -1,0 +1,20 @@
+TỔNG QUAN VỀ DỊCH VỤ ĐÁM MÂY VÀ HỆ SINH THÁI AWS
+Category: Cloud
+Difficulty: Beginner
+
+1. Khái niệm Cloud Computing (Điện toán đám mây)
+Trong kỷ nguyên trước đây, để ra mắt một ứng dụng, các công ty phải tự mua sắm máy chủ vật lý, thuê trung tâm dữ liệu (data center), tự cài đặt điều hòa làm mát và kết nối cáp mạng. Quy trình này cực kỳ tốn kém và mất nhiều tháng trời. 
+Cloud computing đã thay đổi hoàn toàn điều đó. Nó cho phép các doanh nghiệp "thuê" các tài nguyên máy tính (như CPU, RAM, ổ cứng lưu trữ, database) qua Internet từ các nhà cung cấp lớn và chỉ phải trả tiền cho những gì họ thực sự sử dụng (Pay-as-you-go). Amazon Web Services (AWS) hiện đang là nhà cung cấp dịch vụ đám mây lớn nhất thế giới, theo sau là Microsoft Azure và Google Cloud Platform (GCP).
+
+2. Các dịch vụ cơ bản của AWS cho người mới bắt đầu
+AWS có hàng trăm dịch vụ khác nhau, nhưng để bắt đầu, bạn chỉ cần nắm vững 3 dịch vụ cốt lõi sau:
+- Amazon EC2 (Elastic Compute Cloud): Đây là dịch vụ cốt lõi nhất, cho phép bạn khởi tạo một máy chủ ảo (Virtual Machine) chỉ trong vài phút. Bạn có quyền truy cập sâu (root access), tự chọn hệ điều hành (Linux/Windows) và cài đặt bất kỳ phần mềm nào lên đó. Từ "Elastic" có nghĩa là bạn có thể tăng giảm cấu hình máy chủ bất kỳ lúc nào tùy vào nhu cầu thực tế.
+- Amazon S3 (Simple Storage Service): Đây là dịch vụ lưu trữ đối tượng (Object Storage). Thay vì lưu trữ theo thư mục như ổ cứng thông thường, nó lưu trữ theo các "object" nằm trong các "bucket". S3 là nơi hoàn hảo để lưu trữ hình ảnh, video, file backup, hoặc host các website tĩnh (static website). Nó có khả năng mở rộng vô hạn và độ bền dữ liệu lên tới 99.999999999% (11 số 9).
+- Amazon RDS (Relational Database Service): Thay vì tự cài đặt MySQL hay PostgreSQL lên một máy chủ EC2 (sẽ rất mệt mỏi trong việc backup và update), RDS cung cấp dịch vụ cơ sở dữ liệu có quản lý. AWS sẽ tự động lo việc sao lưu dữ liệu, vá lỗi phần mềm và đảm bảo tính sẵn sàng cao (High Availability) cho bạn.
+
+3. Bảo mật trong Đám mây (IAM)
+Quy tắc quan trọng nhất khi dùng đám mây là bảo mật. Dịch vụ AWS IAM (Identity and Access Management) cho phép bạn quản lý xem "Ai" (User/Role) được phép làm "Gì" (Permissions) trên các tài nguyên của bạn.
+Nguyên tắc vàng trong IAM là "Đặc quyền tối thiểu" (Principle of Least Privilege). Tức là bạn chỉ cấp phát quyền hạn vừa đủ cho một người (hoặc một đoạn code) để họ có thể hoàn thành công việc của mình. Đừng bao giờ cấp full quyền Admin bừa bãi.
+
+4. Thiết kế Kiến trúc Cơ bản
+Một kiến trúc chuẩn trên AWS thường bao gồm việc đặt các tài nguyên vào trong một VPC (Virtual Private Cloud) - một vùng mạng ảo riêng tư tách biệt với thế giới bên ngoài. Các máy chủ quan trọng như Database sẽ được giấu trong Private Subnet (không có Internet), trong khi Web Server sẽ nằm ở Public Subnet. Để xử lý lượng truy cập lớn, người ta dùng thêm Application Load Balancer để chia đều lưu lượng (traffic) cho nhiều máy chủ EC2 đằng sau.
