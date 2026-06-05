@@ -1,0 +1,45 @@
+# GIÁO TRÌNH CHUYÊN SÂU: MÔ HÌNH NGÔN NGỮ LỚN (LLM) VÀ ỨNG DỤNG THỰC TẾ
+
+Tài liệu này cung cấp kiến thức nền tảng và chuyên sâu về Mô hình Ngôn ngữ Lớn (Large Language Models - LLM), cách chúng hoạt động từ góc nhìn kỹ thuật, và các phương pháp tối ưu hóa như RAG, Prompt Engineering, và Fine-tuning.
+
+## Khái niệm cơ bản về AI và LLM
+Mô hình ngôn ngữ lớn (LLM) là một nhánh của trí tuệ nhân tạo (AI) và học sâu (Deep Learning). Chúng được huấn luyện trên hàng terabytes dữ liệu văn bản đa dạng từ internet (bao gồm sách, báo, bách khoa toàn thư, Wikipedia, và cả mã nguồn trên GitHub). Quá trình huấn luyện này giúp mô hình học được ngữ pháp, ngữ nghĩa, khả năng lập luận cơ bản và các kiến thức chung của nhân loại. 
+Khác với các phần mềm truyền thống dựa trên quy tắc (rule-based) do con người viết code IF-ELSE một cách cứng nhắc, LLM là một hệ thống xác suất khổng lồ. Mục tiêu cơ bản nhất của một LLM (như GPT của OpenAI hay Gemini của Google) thực chất chỉ là: "Dự đoán từ tiếp theo (next-token prediction) có khả năng xuất hiện cao nhất dựa trên các từ đứng trước nó". Mặc dù nguyên lý nghe có vẻ đơn giản, nhưng khi được nâng cấp quy mô lên hàng trăm tỷ tham số (parameters), mô hình bắt đầu thể hiện khả năng "hiểu" và "lập luận" đột phá.
+
+## Kiến trúc Transformer và Self-Attention
+Kiến trúc cốt lõi đằng sau sự bùng nổ của toàn bộ các LLM hiện đại là **Transformer**, được đội ngũ nghiên cứu của Google Brain giới thiệu vào năm 2017 qua bài báo lịch sử "Attention Is All You Need".
+Trước khi có Transformer, các hệ thống xử lý ngôn ngữ thường dùng mạng nơ-ron hồi quy (RNN hoặc LSTM). Các mạng này buộc phải đọc và xử lý từng từ một theo thứ tự tuần tự từ trái sang phải, dẫn đến tốc độ huấn luyện rất chậm và thường xuyên bị "quên" ngữ cảnh ở đầu câu nếu đoạn văn quá dài.
+Transformer thay đổi hoàn toàn điều đó bằng cơ chế **Self-Attention** (Tự chú ý). Cơ chế này cho phép mô hình nhìn thấy toàn bộ tất cả các từ trong câu cùng một lúc (xử lý song song). Khi đọc một từ, mô hình sẽ tính toán "điểm số chú ý" (attention score) giữa từ đó với mọi từ khác trong câu để đánh giá xem từ nào quan trọng và liên quan đến từ nào nhất. Ví dụ, trong câu "Con mèo không thể băng qua đường vì nó quá mệt", cơ chế Self-Attention giúp mô hình hiểu rằng chữ "nó" đang ám chỉ "Con mèo" chứ không phải "con đường".
+
+## Kỹ thuật Prompt Engineering
+Dù LLM có thông minh đến đâu, nó vẫn chỉ là một cỗ máy dự đoán từ. Để lấy được kết quả tốt nhất, người dùng cần biết cách thiết kế câu lệnh chỉ thị. Kỹ năng này được gọi là Prompt Engineering (Kỹ thuật Kỹ sư Câu lệnh). Dưới đây là các kỹ thuật từ cơ bản đến nâng cao:
+1. **Zero-Shot Prompting:** Giao việc trực tiếp cho mô hình mà không cung cấp ví dụ nào. Ví dụ: "Dịch câu sau sang tiếng Pháp: Tôi thích ăn táo."
+2. **Few-Shot Prompting:** Đưa cho mô hình 1 đến 3 ví dụ về input và output mong muốn trước khi yêu cầu nó giải quyết bài toán thực tế. Điều này giúp định hình sẵn cấu trúc (format) câu trả lời mà bạn muốn nhận được.
+3. **Đóng vai (Role-playing):** Ép mô hình vào một nhân vật cụ thể để thay đổi văn phong. Ví dụ: "Hãy đóng vai một chuyên gia phân tích dữ liệu tài chính với 15 năm kinh nghiệm làm việc tại Phố Wall. Đánh giá báo cáo sau...".
+4. **Chain-of-Thought (Chuỗi tư duy - CoT):** Được phát hiện vào năm 2022, kỹ thuật này yêu cầu thêm câu "Hãy suy nghĩ từng bước một" (Let's think step by step). Bằng cách ép LLM in ra quá trình suy luận logic trước khi in ra kết quả cuối cùng, độ chính xác trong các bài toán toán học và suy luận logic có thể tăng từ 40% lên tới hơn 80%.
+
+## Retrieval-Augmented Generation (RAG)
+Mặc dù LLM có khả năng tổng hợp kiến thức xuất sắc, nó mắc phải hai nhược điểm chết người trong môi trường doanh nghiệp: 
+- Thứ nhất, kiến thức của mô hình bị đóng băng tại thời điểm nó kết thúc huấn luyện. Nó không hề biết các sự kiện mới nhất.
+- Thứ hai, nó mắc hội chứng "Ảo giác" (Hallucination) - tức là nếu không biết câu trả lời, thay vì nói "Tôi không biết", nó sẽ tự động bịa ra một câu trả lời nghe cực kỳ thuyết phục, hợp lý và tự tin.
+Kiến trúc **RAG** sinh ra để giải quyết triệt để 2 vấn đề này. Khi người dùng đặt câu hỏi, hệ thống sẽ không gửi ngay câu hỏi đó cho LLM. Thay vào đó, nó sẽ mang câu hỏi đi tìm kiếm (Retrieve) trong một Cơ sở dữ liệu nội bộ. Sau khi lấy ra được các tài liệu liên quan nhất, hệ thống sẽ nhồi các tài liệu đó vào Prompt làm "Ngữ cảnh" và ra lệnh: "Chỉ được phép trả lời câu hỏi dựa trên ngữ cảnh sau đây. Nếu không có thông tin, hãy nói Không biết". Như vậy, LLM bị giới hạn lại thành một cỗ máy "đọc hiểu văn bản" thay vì "tự nhớ lại kiến thức".
+
+## Vector Embeddings và Vector Database
+Trong kiến trúc RAG, làm thế nào máy tính biết được đoạn văn bản nào trong hàng triệu tài liệu là "liên quan nhất" đến câu hỏi của người dùng? Câu trả lời nằm ở **Vector Embeddings**.
+Vector Embeddings là quá trình chuyển đổi một câu văn, đoạn văn, hoặc thậm chí cả hình ảnh thành một dãy các con số thập phân (vector) trong không gian n-chiều (thường từ 384 đến 1536 chiều). 
+Đặc điểm kỳ diệu của không gian vector này là tính chất hình học phản ánh ngữ nghĩa: Các đoạn văn bản có *ý nghĩa* giống nhau sẽ có vector nằm tụm lại rất gần nhau, dù chúng không dùng chung bất kỳ từ vựng nào.
+Ví dụ: Câu "Tôi cực kỳ thích nuôi mèo" và câu "Động vật họ mèo làm thú cưng ở nhà rất tuyệt vời" sẽ có vector nằm sát nhau. 
+Khi người dùng đặt câu hỏi, bản thân câu hỏi cũng được biến thành một Vector. Sau đó hệ thống sử dụng thuật toán **Cosine Similarity** (Đo góc giữa 2 vector) để dò tìm trong Vector Database. Vector nào có góc lệch nhỏ nhất so với câu hỏi chính là đoạn tài liệu phù hợp nhất.
+
+## Fine-tuning và LoRA
+RAG giải quyết rất tốt vấn đề cung cấp kiến thức thực tế (Fact-based knowledge). Nhưng nếu bạn muốn thay đổi "cách cư xử", "văn phong", hoặc nhúng một lượng kiến thức ngầm (implicit knowledge) chuyên ngành vào thẳng trong nơ-ron của mô hình thì sao? Khi đó ta cần đến **Fine-tuning** (Tinh chỉnh mô hình).
+Thay vì huấn luyện lại (Pre-train) một LLM khổng lồ từ đầu - việc có thể tốn hàng chục triệu đô la và hàng tháng trời chạy trên siêu máy tính - Fine-tuning chỉ lấy một LLM mã nguồn mở đã được huấn luyện sẵn (như Llama 3 hay Mistral) và "dạy thêm" cho nó bằng một bộ dữ liệu đặc thù (ví dụ 10,000 cặp câu hỏi-đáp y tế).
+Để quá trình này diễn ra nhanh chóng, người ta sử dụng kỹ thuật **LoRA (Low-Rank Adaptation)**. LoRA đóng băng toàn bộ trọng số (weights) gốc của mô hình, và chỉ chèn thêm các ma trận trọng số siêu nhỏ gọn vào các lớp (layers) cụ thể. Quá trình này giảm lượng tham số cần huấn luyện xuống hơn 10,000 lần, giúp bất kỳ ai cũng có thể tinh chỉnh mô hình khổng lồ chỉ với một chiếc card đồ họa (GPU) thông thường trong vòng vài giờ đồng hồ.
+
+## Đánh giá Mô hình (Evaluation)
+Sau khi xây dựng một hệ thống RAG hoặc một mô hình Fine-tuned, bước cuối cùng và khó khăn nhất là đánh giá (Evaluation). Không giống như code truyền thống có đúng và sai rõ ràng, ngôn ngữ tự nhiên rất mơ hồ.
+Hiện nay có nhiều metric tự động để đánh giá LLM như BLEU hoặc ROUGE, nhưng chúng chỉ so sánh sự trùng khớp từ vựng. Phương pháp hiện đại nhất là sử dụng mô hình "LLM-as-a-Judge" (Dùng một LLM lớn hơn như GPT-4 để chấm điểm một LLM nhỏ hơn). Hệ thống RAG thường được đánh giá qua bộ tiêu chuẩn RAGAS, đo lường 4 tiêu chí:
+- Faithfulness: Câu trả lời có trung thành với ngữ cảnh không (không bịa đặt ảo giác).
+- Answer Relevance: Câu trả lời có đi đúng trọng tâm câu hỏi không.
+- Context Precision: Đoạn văn lấy lên (retrieved) có chứa đúng thông tin không.
+- Context Recall: Hệ thống tìm kiếm có bỏ sót thông tin quan trọng nào không.

@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 
 LOCAL_EMBEDDING_MODEL = "all-MiniLM-L6-v2"
 OPENAI_EMBEDDING_MODEL = "text-embedding-3-small"
+GEMINI_EMBEDDING_MODEL = "gemini-embedding-2"
+GEMINI_LLM_MODEL = "gemini-2.0-flash-lite"
 EMBEDDING_PROVIDER_ENV = "EMBEDDING_PROVIDER"
 
 
@@ -56,6 +59,51 @@ class OpenAIEmbedder:
     def __call__(self, text: str) -> list[float]:
         response = self.client.embeddings.create(model=self.model_name, input=text)
         return [float(value) for value in response.data[0].embedding]
+
+
+class GeminiEmbedder:
+    """Google Gemini Embedding API-backed embedder."""
+
+    def __init__(self, model_name: str | None = None, api_key: str | None = None) -> None:
+        from google import genai
+
+        self.model_name = model_name or os.getenv("GEMINI_EMBEDDING_MODEL", GEMINI_EMBEDDING_MODEL)
+        self._backend_name = self.model_name
+        key = api_key or os.getenv("GEMINI_API_KEY", "")
+        if not key:
+            raise ValueError("GEMINI_API_KEY is required for GeminiEmbedder")
+        self.client = genai.Client(api_key=key)
+
+    def __call__(self, text: str) -> list[float]:
+        result = self.client.models.embed_content(
+            model=self.model_name,
+            contents=text,
+        )
+        # Normalize the embedding vector
+        embedding = [float(v) for v in result.embeddings[0].values]
+        norm = math.sqrt(sum(v * v for v in embedding)) or 1.0
+        return [v / norm for v in embedding]
+
+
+class GeminiLLM:
+    """Google Gemini LLM for RAG agent responses."""
+
+    def __init__(self, model_name: str | None = None, api_key: str | None = None) -> None:
+        from google import genai
+
+        self.model_name = model_name or os.getenv("GEMINI_LLM_MODEL", GEMINI_LLM_MODEL)
+        self._backend_name = self.model_name
+        key = api_key or os.getenv("GEMINI_API_KEY", "")
+        if not key:
+            raise ValueError("GEMINI_API_KEY is required for GeminiLLM")
+        self.client = genai.Client(api_key=key)
+
+    def __call__(self, prompt: str) -> str:
+        response = self.client.models.generate_content(
+            model=self.model_name,
+            contents=prompt,
+        )
+        return response.text
 
 
 _mock_embed = MockEmbedder()
