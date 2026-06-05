@@ -49,16 +49,15 @@ class SentenceChunker:
     def chunk(self, text: str) -> list[str]:
         if not text:
             return []
-
-        sentences = re.split(r"(?<=[.!?])\s+|\.\n", text.strip())
-        sentences = [s.strip() for s in sentences if s.strip()]
-        if not sentences:
-            return []
-
-        chunks: list[str] = []
-        for start in range(0, len(sentences), self.max_sentences_per_chunk):
-            group = sentences[start : start + self.max_sentences_per_chunk]
-            chunks.append(" ".join(group))
+        
+        # split on ". ", "! ", "? " or ".\n"
+        # keep punctuation in the split sentence by using lookbehind
+        parts = re.split(r'(?<=[.!?])\s+|(?<=\.)\n+', text)
+        sentences = [p.strip() for p in parts if p.strip()]
+        
+        chunks = []
+        for i in range(0, len(sentences), self.max_sentences_per_chunk):
+            chunks.append(" ".join(sentences[i : i + self.max_sentences_per_chunk]))
         return chunks
 
 
@@ -82,57 +81,47 @@ class RecursiveChunker:
         return self._split(text, self.separators)
 
     def _split(self, current_text: str, remaining_separators: list[str]) -> list[str]:
-        current_text = current_text.strip()
-        if not current_text:
-            return []
         if len(current_text) <= self.chunk_size:
             return [current_text]
-
+            
         if not remaining_separators:
-            return [
-                current_text[i : i + self.chunk_size]
-                for i in range(0, len(current_text), self.chunk_size)
-            ]
-
-        separator = remaining_separators[0]
-        next_separators = remaining_separators[1:]
-
-        if separator:
-            splits = current_text.split(separator)
-        else:
+            step = self.chunk_size
+            return [current_text[i:i+step] for i in range(0, len(current_text), step)]
+            
+        sep = remaining_separators[0]
+        new_separators = remaining_separators[1:]
+        
+        if sep == "":
             splits = list(current_text)
-            separator = ""
-
-        final_chunks: list[str] = []
-        current_chunk = ""
-
-        for index, piece in enumerate(splits):
-            segment = piece + separator if separator and index < len(splits) - 1 else piece
-
-            if len(segment) > self.chunk_size:
-                if current_chunk.strip():
-                    final_chunks.append(current_chunk.strip())
-                    current_chunk = ""
-                if next_separators:
-                    final_chunks.extend(self._split(segment, next_separators))
-                else:
-                    final_chunks.extend(
-                        segment[i : i + self.chunk_size]
-                        for i in range(0, len(segment), self.chunk_size)
-                    )
+        else:
+            splits = current_text.split(sep)
+            
+        good_splits = []
+        for s in splits:
+            if len(s) > self.chunk_size and new_separators:
+                good_splits.extend(self._split(s, new_separators))
             else:
-                candidate = current_chunk + segment
-                if len(candidate) <= self.chunk_size:
-                    current_chunk = candidate
-                else:
-                    if current_chunk.strip():
-                        final_chunks.append(current_chunk.strip())
-                    current_chunk = segment
-
-        if current_chunk.strip():
-            final_chunks.append(current_chunk.strip())
-
-        return final_chunks
+                good_splits.append(s)
+                
+        merged = []
+        current_chunk = []
+        current_length = 0
+        
+        for s in good_splits:
+            actual_len = len(s) if not current_chunk else len(s) + len(sep)
+            
+            if current_length + actual_len > self.chunk_size and current_chunk:
+                merged.append(sep.join(current_chunk) if sep != "" else "".join(current_chunk))
+                current_chunk = [s]
+                current_length = len(s)
+            else:
+                current_chunk.append(s)
+                current_length += actual_len
+                
+        if current_chunk:
+            merged.append(sep.join(current_chunk) if sep != "" else "".join(current_chunk))
+            
+        return merged
 
 
 def _dot(a: list[float], b: list[float]) -> float:
@@ -147,30 +136,38 @@ def compute_similarity(vec_a: list[float], vec_b: list[float]) -> float:
 
     Returns 0.0 if either vector has zero magnitude.
     """
+    if not vec_a or not vec_b:
+        return 0.0
+    dot_prod = _dot(vec_a, vec_b)
     mag_a = math.sqrt(sum(x * x for x in vec_a))
     mag_b = math.sqrt(sum(x * x for x in vec_b))
-    if mag_a == 0.0 or mag_b == 0.0:
+    if mag_a == 0 or mag_b == 0:
         return 0.0
-    return _dot(vec_a, vec_b) / (mag_a * mag_b)
+    return dot_prod / (mag_a * mag_b)
 
 
 class ChunkingStrategyComparator:
     """Run all built-in chunking strategies and compare their results."""
 
     def compare(self, text: str, chunk_size: int = 200) -> dict:
-        strategies = {
-            "fixed_size": FixedSizeChunker(chunk_size=chunk_size, overlap=0).chunk(text),
-            "by_sentences": SentenceChunker(max_sentences_per_chunk=3).chunk(text),
-            "recursive": RecursiveChunker(chunk_size=chunk_size).chunk(text),
+        fc = FixedSizeChunker(chunk_size, 0).chunk(text)
+        sc = SentenceChunker(max_sentences_per_chunk=3).chunk(text)
+        rc = RecursiveChunker(chunk_size=chunk_size).chunk(text)
+        
+        return {
+            "fixed_size": {
+                "count": len(fc),
+                "chunks": fc,
+                "avg_length": sum(len(c) for c in fc) / len(fc) if fc else 0
+            },
+            "by_sentences": {
+                "count": len(sc),
+                "chunks": sc,
+                "avg_length": sum(len(c) for c in sc) / len(sc) if sc else 0
+            },
+            "recursive": {
+                "count": len(rc),
+                "chunks": rc,
+                "avg_length": sum(len(c) for c in rc) / len(rc) if rc else 0
+            },
         }
-
-        result: dict[str, dict] = {}
-        for name, chunks in strategies.items():
-            count = len(chunks)
-            avg_length = sum(len(chunk) for chunk in chunks) / count if count else 0.0
-            result[name] = {
-                "count": count,
-                "avg_length": avg_length,
-                "chunks": chunks,
-            }
-        return result

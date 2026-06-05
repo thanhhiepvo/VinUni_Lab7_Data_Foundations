@@ -14,16 +14,18 @@ class KnowledgeBaseAgent:
     """
 
     def __init__(self, store: EmbeddingStore, llm_fn: Callable[[str], str]) -> None:
-        self._store = store
-        self._llm_fn = llm_fn
+        self.store = store
+        self.llm_fn = llm_fn
 
     def answer(self, question: str, top_k: int = 3) -> str:
-        results = self._store.search(question, top_k=top_k)
-        context = "\n\n".join(result["content"] for result in results)
-        prompt = (
-            "Answer the question using only the context below.\n\n"
-            f"Context:\n{context}\n\n"
-            f"Question: {question}\n\n"
-            "Answer:"
-        )
-        return self._llm_fn(prompt)
+        chunks = self.store.search(question, top_k=top_k)
+        
+        context_parts = []
+        for i, chunk in enumerate(chunks, 1):
+            context_parts.append(f"Chunk {i}:\n{chunk['content']}")
+            
+        context_str = "\n\n".join(context_parts)
+        
+        prompt = f"Context:\n{context_str}\n\nQuestion: {question}\nAnswer:"
+        
+        return self.llm_fn(prompt)
