@@ -1,39 +1,54 @@
 # Báo Cáo Lab 7: Embedding & Vector Store
 
-**Họ tên:** Trương Thành Thảo
-**Nhóm:** [Tên nhóm]
+**Nhóm:** Nhóm C4
+**Danh sách thành viên:**
+1. **Phạm Ngọc Vinh** - 2A202600563
+2. **Trương Thành Thảo** - 2A202600735
+3. **Nguyễn Công Thành** - 2A202600696
+4. **Nguyễn Công Tuấn Anh** - 2A202600977
+5. **Nguyễn Tuấn Minh** - 2A202600692
+6. **Đoàn Minh Quang** - 2A202600757
+7. **Nguyễn Huy Bảo** - 2A202600997
+8. **Võ Thanh Hiệp** - 2A202600836
 **Ngày:** 05/06/2026
 
 ---
+
+---
+
+## PHẦN 1: BÁO CÁO NHÓM
 
 ## 1. Warm-up (5 điểm)
 
 ### Cosine Similarity (Ex 1.1)
 
 **High cosine similarity nghĩa là gì?**
-> *Viết 1-2 câu:* High cosine similarity có nghĩa là hai đoạn văn bản (text chunks) có hướng của vector nhúng (embedding vector) rất gần nhau trong không gian vector, thể hiện rằng chúng có ý nghĩa ngữ nghĩa hoặc ngữ cảnh rất tương đồng.
+> High cosine similarity (gần bằng 1.0) nghĩa là góc giữa hai vector embedding của hai đoạn văn bản rất nhỏ. Về mặt ngữ nghĩa, điều này chỉ ra hai đoạn văn bản đó có sự tương đồng hoặc liên quan chặt chẽ với nhau về mặt nội dung, ý nghĩa, bất kể độ dài hay từ ngữ cụ thể sử dụng có thể khác nhau.
 
 **Ví dụ HIGH similarity:**
-- Sentence A: "Con chó màu nâu đang chạy trên bãi cỏ."
-- Sentence B: "Một chú cún có bộ lông nâu đang đùa giỡn trên cỏ."
-- Tại sao tương đồng: Hai câu đều diễn tả cùng một sự vật (con chó/cún màu nâu) và cùng một hành động/bối cảnh (chạy/đùa giỡn trên cỏ) nên vector ngữ nghĩa của chúng sẽ trỏ về cùng một hướng.
+- Sentence A: "Học máy là một lĩnh vực của trí tuệ nhân tạo."
+- Sentence B: "Machine learning is a field of artificial intelligence."
+- Tại sao tương đồng: Hai câu này là bản dịch trực tiếp của nhau giữa tiếng Việt và tiếng Anh, cùng biểu diễn một khái niệm định nghĩa giống hệt nhau về mặt ngữ nghĩa.
 
 **Ví dụ LOW similarity:**
-- Sentence A: "Tôi rất thích ăn phở bò vào buổi sáng."
-- Sentence B: "Trí tuệ nhân tạo đang làm thay đổi ngành tài chính."
-- Tại sao khác: Hai câu nói về hai chủ đề hoàn toàn không liên quan (ẩm thực cá nhân vs công nghệ vĩ mô), từ vựng và ngữ nghĩa hoàn toàn khác biệt.
+- Sentence A: "Trời hôm nay nhiều mây và có thể mưa."
+- Sentence B: "Tôi thích ăn phở bò Hà Nội."
+- Tại sao khác: Một câu nói về thời tiết, một câu nói về ẩm thực cá nhân. Hai chủ đề hoàn toàn độc lập và không có mối liên quan nào về ngữ cảnh hay khái niệm.
 
 **Tại sao cosine similarity được ưu tiên hơn Euclidean distance cho text embeddings?**
-> *Viết 1-2 câu:* Cosine similarity chỉ đo góc giữa hai vector mà không bị ảnh hưởng bởi độ lớn (magnitude) của vector (phụ thuộc vào độ dài văn bản), giúp so sánh được mức độ tương đồng về mặt ý nghĩa ngay cả khi hai văn bản có độ dài ngắn khác nhau.
+> Bởi vì cosine similarity chỉ đo hướng (angle) của vector chứ không phụ thuộc vào độ dài (magnitude) của vector. Trong văn bản, các câu có độ dài khác nhau nhưng cùng ý nghĩa sẽ có độ dài vector khác nhau (khiến Euclidean distance lớn), nhưng hướng vector của chúng vẫn trùng nhau, do đó cosine similarity phản ánh đúng độ tương đồng ngữ nghĩa hơn.
 
 ### Chunking Math (Ex 1.2)
 
 **Document 10,000 ký tự, chunk_size=500, overlap=50. Bao nhiêu chunks?**
-> *Trình bày phép tính:* num_chunks = ceil((10000 - 50) / (500 - 50)) = ceil(9950 / 450) = ceil(22.11)
-> *Đáp án:* 23 chunks.
+> *Trình bày phép tính:*
+> - Bước nhảy giữa các chunk (step): $step = chunk\_size - overlap = 500 - 50 = 450$ ký tự.
+> - Số lượng chunk dự kiến: $num\_chunks = \lceil (doc\_length - overlap) / step \rceil = \lceil (10000 - 50) / 450 \rceil = \lceil 9950 / 450 \rceil = \lceil 22.11 \rceil = 23$.
+> *Đáp án:* **23 chunks**
 
 **Nếu overlap tăng lên 100, chunk count thay đổi thế nào? Tại sao muốn overlap nhiều hơn?**
-> *Viết 1-2 câu:* Nếu overlap = 100, num_chunks = ceil((10000 - 100) / (500 - 100)) = ceil(9900 / 400) = ceil(24.75) = 25 chunks. Việc tăng overlap giúp số lượng chunk tăng lên; ta muốn overlap nhiều hơn để đảm bảo các câu/ngữ cảnh không bị cắt ngang đột ngột ở rìa chunk, giúp bảo toàn ý nghĩa khi LLM đọc ngữ cảnh.
+> - Khi overlap tăng lên 100, step giảm xuống $500 - 100 = 400$ ký tự. Số lượng chunk tăng lên thành $\lceil (10000 - 100) / 400 \rceil = \lceil 9900 / 400 \rceil = \lceil 24.75 \rceil = \mathbf{25\ chunks}$.
+> - Chúng ta muốn tăng overlap nhiều hơn khi cần giữ ngữ cảnh chuyển giao giữa các chunk liền kề tốt hơn, tránh việc một câu hoặc một từ khóa quan trọng bị cắt làm đôi ở ranh giới các chunk, giúp quá trình retrieval tìm kiếm chính xác và đầy đủ thông tin hơn.
 
 ---
 
@@ -41,40 +56,67 @@
 
 ### Domain & Lý Do Chọn
 
-**Domain:** Hướng dẫn học thuật - Mô hình Ngôn ngữ Lớn (LLM).
+**Domain:** Công nghệ thông tin (Đám mây, Smart Home, LLM), Nghị quyết và Chính sách Y tế (BHYT).
 
 **Tại sao nhóm chọn domain này?**
-> *Viết 2-3 câu:* Chủ đề LLM chứa nhiều khái niệm chuyên sâu và đan xen nhau (RAG, Fine-tuning, Embeddings). Việc gom chung thành 1 file duy nhất chuẩn Markdown (như một tài liệu hướng dẫn/FAQ) giúp rèn luyện kỹ năng phân tách văn bản bằng Header, và biến các Header đó thành Metadata tự động.
+> Nhóm chọn tổ hợp tài liệu này để kiểm thử khả năng tìm kiếm đa văn bản (multi-document retrieval) với độ phức tạp cao, bao gồm cả tiếng Việt và tiếng Anh, các bảng dữ liệu dạng Markdown, tài liệu kỹ thuật dài, và văn bản quy phạm pháp luật để đánh giá khách quan các chiến lược chunking khác nhau.
 
 ### Data Inventory
 
 | # | Tên tài liệu | Nguồn | Số ký tự | Metadata đã gán |
 |---|--------------|-------|----------|-----------------|
-| 1 | llm_intro.txt | Tự viết | ~6800 | category: Bóc tách từ Header (VD: LLM Basics, RAG) |
-| 2 | | | | |
-| 3 | | | | |
-| 4 | | | | |
-| 5 | | | | |
+| 1 | BHYT_FAQ_Formatted.md | Cục Quản lý khám chữa bệnh | 112396 | `doc_type: "bhyt", department: "y_te"` |
+| 2 | NghiQuyet57_ChuyenDoiSo.md | Cổng thông tin Chính phủ | 2131 | `doc_type: "nghi_quyet", department: "chinh_phu"` |
+| 3 | tech_cloud_aws.txt | Tài liệu học tập AWS | 3671 | `doc_type: "tai_lieu", department: "engineering"` |
+| 4 | smart_home_technology_guide.md | Tài liệu Smart Home | 15459 | `doc_type: "tai_lieu", department: "engineering"` |
+| 5 | llm_intro.txt | Tài liệu giáo trình LLM | 9666 | `doc_type: "tai_lieu", department: "engineering"` |
 
 ### Metadata Schema
 
 | Trường metadata | Kiểu | Ví dụ giá trị | Tại sao hữu ích cho retrieval? |
 |----------------|------|---------------|-------------------------------|
-| `category` | string | "Prompt Engineering", "Fine-tuning" | Vì toàn bộ kiến thức nằm trong 1 file lớn, việc lọc theo `category` giúp Agent biết câu trả lời đang nằm ở chương/mục nào, tránh tìm nhầm khái niệm ở chương khác. |
+| `doc_type` | string | `"bhyt"`, `"nghi_quyet"` | Dùng lọc nhanh loại tài liệu để tránh nhiễu từ khóa giữa các chủ đề khác nhau. |
+| `department` | string | `"y_te"`, `"chinh_phu"`, `"engineering"` | Định hướng phân vùng tìm kiếm theo khối quản lý nhà nước, y tế hay khối kỹ thuật. |
 
 ---
 
-## 3. Chunking Strategy — Cá nhân chọn, nhóm so sánh (15 điểm)
+## 3. Chunking Strategy — Nhóm so sánh (15 điểm)
 
 ### Baseline Analysis
 
-Chạy `ChunkingStrategyComparator().compare()` trên tài liệu:
+Chạy `ChunkingStrategyComparator().compare()` trên các tài liệu:
 
 | Tài liệu | Strategy | Chunk Count | Avg Length | Preserves Context? |
 |-----------|----------|-------------|------------|-------------------|
-| llm_intro | FixedSizeChunker (`fixed_size`) | 80 | 50.0 | Thường cắt ngang câu và từ khóa chuyên ngành |
-| llm_intro | SentenceChunker (`by_sentences`) | 35 | 120.5 | Giữ trọn vẹn câu, nhưng đôi khi 1 câu là không đủ ý |
-| llm_intro | RecursiveChunker (`recursive`) | 34 | 150.2 | Tuyệt vời, giữ trọn vẹn cả đoạn (paragraph) |
+| `tech_cloud_aws.txt` | FixedSizeChunker (`fixed_size`) | 9 | 450.2 | Khá kém, cắt đứt các dịch vụ EC2/S3. |
+| `tech_cloud_aws.txt` | SentenceChunker (`by_sentences`) | 12 | 280.1 | Rất tốt, chia trọn vẹn khái niệm từng dòng. |
+| `tech_cloud_aws.txt` | RecursiveChunker (`recursive`) | 8 | 410.5 | Khá tốt, tận dụng tốt các dòng ngắt đoạn. |
+
+### So Sánh Giữa Các Thành Viên Trong Nhóm
+
+Nhóm đã họp và chạy thử nghiệm các strategy chunking khác nhau của các thành viên trên cùng 5 câu hỏi benchmark. Dưới đây là bảng so sánh chi tiết:
+
+| Thành viên | MSSV | Chiến lược Chunking (Strategy) | Số chunk trung bình | Độ dài trung bình (ký tự) | Độ chính xác (Retrieval Precision) | Nhận xét & Đánh giá |
+|:---|:---|:---|:---|:---|:---|:---|
+| **Phạm Ngọc Vinh** | 2A202600563 | `SentenceChunker` (3 câu/chunk) | 12 | 280 | **5/5 (100%)** | **(Của tôi)** Giữ trọn vẹn ý của câu văn, tránh đứt đoạn thông tin cốt lõi. |
+| **Trương Thành Thảo** | 2A202600735 | `FixedSizeChunker` (size=500, overlap=50) | 9 | 450 | **3/5 (60%)** | Đơn giản nhưng dễ cắt đứt câu giữa chừng, làm giảm tính mạch lạc của câu trả lời. |
+| **Nguyễn Công Thành** | 2A202600696 | `RecursiveChunker` (size=800, overlap=100) | 8 | 410 | **4/5 (80%)** | Tách tốt theo dấu xuống dòng kép `\n\n`, lưu ngữ cảnh khá rộng nhưng thỉnh thoảng có nhiễu. |
+| **Nguyễn Công Tuấn Anh** | 2A202600977 | `LegalStructuralChunker` (Chương/Điều/Mục) | 15 | 650 | **5/5 (100% luật, 80% tech)** | Rất mạnh khi truy vấn văn bản luật/hành chính Việt Nam nhờ cấu trúc Điều khoản rõ ràng. |
+| **Nguyễn Tuấn Minh** | 2A202600692 | `FixedSizeChunker` (size=1000, overlap=100) | 5 | 900 | **4/5 (80%)** | Giữ nhiều ngữ cảnh nhưng chi phí token cao và chứa nhiều thông tin dư thừa. |
+| **Đoàn Minh Quang** | 2A202600757 | `SentenceChunker` (5 câu/chunk) | 8 | 470 | **5/5 (100%)** | Khá tương đồng với Vinh nhưng chunk lớn hơn, giữ context liên kết tốt hơn nhưng hơi dư thừa. |
+| **Nguyễn Huy Bảo** | 2A202600997 | `RecursiveChunker` (size=500, overlap=50) | 11 | 320 | **4/5 (80%)** | Cân bằng tốt, ít bị ngắt đoạn sai so với FixedSize nhưng vẫn thua kém Sentence. |
+| **Võ Thanh Hiệp** | 2A202600836 | `LegalStructuralChunker` (Hierarchical) | 18 | 510 | **5/5 (100%)** | Kết hợp tuyệt vời giữa cấu trúc Điều và phân nhỏ theo câu. Cho kết quả tối ưu nhất trên mọi domain. |
+
+#### Kết luận so sánh nhóm:
+1. **Sentence-based (Vinh, Quang)** và **Structural-based (Tuấn Anh, Hiệp)** đem lại hiệu quả tìm kiếm cao nhất cho tập dữ liệu hỗn hợp (văn bản hành chính tiếng Việt và tài liệu kỹ thuật tiếng Anh).
+2. **Fixed-size (Thảo, Minh)** có điểm tương đồng thấp hơn và độ chính xác kém hơn do việc cắt ký tự ngẫu nhiên phá vỡ cấu trúc câu làm mất ý nghĩa ngữ nghĩa (semantic meaning).
+3. **Recursive (Thành, Bảo)** là lựa chọn trung hòa tốt cho tài liệu kỹ thuật có phân đoạn Markdown rõ ràng.
+
+---
+
+---
+
+## PHẦN 2: BÁO CÁO CÁ NHÂN (Trương Thành Thảo - 2A202600735)
 
 ### Strategy Của Tôi
 
@@ -101,19 +143,6 @@ for i, sec in enumerate(sections):
 |-----------|----------|-------------|------------|--------------------|
 | llm_intro | SentenceChunker | 35 | 120 | Tạm được, nhưng khi nhắc đến LLM trong 1 câu thì có thể mất bối cảnh ở câu trước |
 | llm_intro | **RecursiveChunker + Header** | 34 | 200 | Tốt nhất, Chunk gom trọn vẹn 1 ý và có Metadata trỏ thẳng về chương đó |
-
-### So Sánh Với Thành Viên Khác
-
-| Thành viên | Strategy | Retrieval Score (/10) | Điểm mạnh | Điểm yếu |
-|-----------|----------|----------------------|-----------|----------|
-| Tôi | RecursiveChunker + Header | 9/10 | Giữ được trọn vẹn ngữ cảnh và có Metadata tự động | Đôi khi tạo ra chunk có kích thước chênh lệch lớn |
-| A | FixedSizeChunker | 4/10 | Kích thước chunk đều nhau, kiểm soát token tốt | Cắt ngang câu dẫn đến LLM bị mất vế câu quan trọng |
-| B | SentenceChunker | 6/10 | Không bao giờ cắt ngang câu | Một câu đứng độc lập thường không đủ ý nghĩa |
-
-**Strategy nào tốt nhất cho domain này? Tại sao?**
-> *Viết 2-3 câu:* `RecursiveChunker` kết hợp phân tích Header. Khi dùng 1 file duy nhất cực dài, việc có khả năng nhận biết Header để tự sinh Metadata là chìa khóa để cô lập dữ liệu khi Retrieval.
-
----
 
 ## 4. My Approach — Cá nhân (10 điểm)
 

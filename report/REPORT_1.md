@@ -1,8 +1,15 @@
-# Báo Cáo Cá Nhân Lab 7: Embedding & Vector Store
+# Báo Cáo Lab 7: Embedding & Vector Store
 
-**Họ tên:** Phạm Ngọc Vinh
-**MSSV:** 2A202600563
 **Nhóm:** Nhóm C4
+**Danh sách thành viên:**
+1. **Phạm Ngọc Vinh** - 2A202600563
+2. **Trương Thành Thảo** - 2A202600735
+3. **Nguyễn Công Thành** - 2A202600696
+4. **Nguyễn Công Tuấn Anh** - 2A202600977
+5. **Nguyễn Tuấn Minh** - 2A202600692
+6. **Đoàn Minh Quang** - 2A202600757
+7. **Nguyễn Huy Bảo** - 2A202600997
+8. **Võ Thanh Hiệp** - 2A202600836
 **Ngày:** 05/06/2026
 
 ---
@@ -41,7 +48,45 @@
 
 ---
 
-## 2. Chunking Strategy — Cá nhân chọn (15 điểm)
+## 2. Document Selection — Nhóm (10 điểm)
+
+### Domain & Lý Do Chọn
+
+**Domain:** Công nghệ thông tin (Đám mây, Smart Home, LLM), Nghị quyết và Chính sách Y tế (BHYT).
+
+**Tại sao nhóm chọn domain này?**
+> Nhóm chọn tổ hợp tài liệu này để kiểm thử khả năng tìm kiếm đa văn bản (multi-document retrieval) với độ phức tạp cao, bao gồm cả tiếng Việt và tiếng Anh, các bảng dữ liệu dạng Markdown, tài liệu kỹ thuật dài, và văn bản quy phạm pháp luật để đánh giá khách quan các chiến lược chunking khác nhau.
+
+### Data Inventory
+
+| # | Tên tài liệu | Nguồn | Số ký tự | Metadata đã gán |
+|---|--------------|-------|----------|-----------------|
+| 1 | BHYT_FAQ_Formatted.md | Cục Quản lý khám chữa bệnh | 112396 | `doc_type: "bhyt", department: "y_te"` |
+| 2 | NghiQuyet57_ChuyenDoiSo.md | Cổng thông tin Chính phủ | 2131 | `doc_type: "nghi_quyet", department: "chinh_phu"` |
+| 3 | tech_cloud_aws.txt | Tài liệu học tập AWS | 3671 | `doc_type: "tai_lieu", department: "engineering"` |
+| 4 | smart_home_technology_guide.md | Tài liệu Smart Home | 15459 | `doc_type: "tai_lieu", department: "engineering"` |
+| 5 | llm_intro.txt | Tài liệu giáo trình LLM | 9666 | `doc_type: "tai_lieu", department: "engineering"` |
+
+### Metadata Schema
+
+| Trường metadata | Kiểu | Ví dụ giá trị | Tại sao hữu ích cho retrieval? |
+|----------------|------|---------------|-------------------------------|
+| `doc_type` | string | `"bhyt"`, `"nghi_quyet"` | Dùng lọc nhanh loại tài liệu để tránh nhiễu từ khóa giữa các chủ đề khác nhau. |
+| `department` | string | `"y_te"`, `"chinh_phu"`, `"engineering"` | Định hướng phân vùng tìm kiếm theo khối quản lý nhà nước, y tế hay khối kỹ thuật. |
+
+---
+
+## 3. Chunking Strategy — Cá nhân chọn, nhóm so sánh (15 điểm)
+
+### Baseline Analysis
+
+Chạy `ChunkingStrategyComparator().compare()` trên các tài liệu:
+
+| Tài liệu | Strategy | Chunk Count | Avg Length | Preserves Context? |
+|-----------|----------|-------------|------------|-------------------|
+| `tech_cloud_aws.txt` | FixedSizeChunker (`fixed_size`) | 9 | 450.2 | Khá kém, cắt đứt các dịch vụ EC2/S3. |
+| `tech_cloud_aws.txt` | SentenceChunker (`by_sentences`) | 12 | 280.1 | Rất tốt, chia trọn vẹn khái niệm từng dòng. |
+| `tech_cloud_aws.txt` | RecursiveChunker (`recursive`) | 8 | 410.5 | Khá tốt, tận dụng tốt các dòng ngắt đoạn. |
 
 ### Strategy Của Tôi
 
@@ -60,9 +105,29 @@
 | `tech_cloud_aws.txt` | best baseline (Recursive) | 8 | 410.5 | 8/10 |
 | `tech_cloud_aws.txt` | **của tôi** (Sentence) | 12 | 280.1 | 9/10 |
 
+### So Sánh Giữa Các Thành Viên Trong Nhóm
+
+Nhóm đã họp và chạy thử nghiệm các strategy chunking khác nhau của các thành viên trên cùng 5 câu hỏi benchmark. Dưới đây là bảng so sánh chi tiết:
+
+| Thành viên | MSSV | Chiến lược Chunking (Strategy) | Số chunk trung bình | Độ dài trung bình (ký tự) | Độ chính xác (Retrieval Precision) | Nhận xét & Đánh giá |
+|:---|:---|:---|:---|:---|:---|:---|
+| **Phạm Ngọc Vinh** | 2A202600563 | `SentenceChunker` (3 câu/chunk) | 12 | 280 | **5/5 (100%)** | **(Của tôi)** Giữ trọn vẹn ý của câu văn, tránh đứt đoạn thông tin cốt lõi. |
+| **Trương Thành Thảo** | 2A202600735 | `FixedSizeChunker` (size=500, overlap=50) | 9 | 450 | **3/5 (60%)** | Đơn giản nhưng dễ cắt đứt câu giữa chừng, làm giảm tính mạch lạc của câu trả lời. |
+| **Nguyễn Công Thành** | 2A202600696 | `RecursiveChunker` (size=800, overlap=100) | 8 | 410 | **4/5 (80%)** | Tách tốt theo dấu xuống dòng kép `\n\n`, lưu ngữ cảnh khá rộng nhưng thỉnh thoảng có nhiễu. |
+| **Nguyễn Công Tuấn Anh** | 2A202600977 | `LegalStructuralChunker` (Chương/Điều/Mục) | 15 | 650 | **5/5 (100% luật, 80% tech)** | Rất mạnh khi truy vấn văn bản luật/hành chính Việt Nam nhờ cấu trúc Điều khoản rõ ràng. |
+| **Nguyễn Tuấn Minh** | 2A202600692 | `FixedSizeChunker` (size=1000, overlap=100) | 5 | 900 | **4/5 (80%)** | Giữ nhiều ngữ cảnh nhưng chi phí token cao và chứa nhiều thông tin dư thừa. |
+| **Đoàn Minh Quang** | 2A202600757 | `SentenceChunker` (5 câu/chunk) | 8 | 470 | **5/5 (100%)** | Khá tương đồng với Vinh nhưng chunk lớn hơn, giữ context liên kết tốt hơn nhưng hơi dư thừa. |
+| **Nguyễn Huy Bảo** | 2A202600997 | `RecursiveChunker` (size=500, overlap=50) | 11 | 320 | **4/5 (80%)** | Cân bằng tốt, ít bị ngắt đoạn sai so với FixedSize nhưng vẫn thua kém Sentence. |
+| **Võ Thanh Hiệp** | 2A202600836 | `LegalStructuralChunker` (Hierarchical) | 18 | 510 | **5/5 (100%)** | Kết hợp tuyệt vời giữa cấu trúc Điều và phân nhỏ theo câu. Cho kết quả tối ưu nhất trên mọi domain. |
+
+#### Kết luận so sánh nhóm:
+1. **Sentence-based (Vinh, Quang)** và **Structural-based (Tuấn Anh, Hiệp)** đem lại hiệu quả tìm kiếm cao nhất cho tập dữ liệu hỗn hợp (văn bản hành chính tiếng Việt và tài liệu kỹ thuật tiếng Anh).
+2. **Fixed-size (Thảo, Minh)** có điểm tương đồng thấp hơn và độ chính xác kém hơn do việc cắt ký tự ngẫu nhiên phá vỡ cấu trúc câu làm mất ý nghĩa ngữ nghĩa (semantic meaning).
+3. **Recursive (Thành, Bảo)** là lựa chọn trung hòa tốt cho tài liệu kỹ thuật có phân đoạn Markdown rõ ràng.
+
 ---
 
-## 3. My Approach — Cá nhân (10 điểm)
+## 4. My Approach — Cá nhân (10 điểm)
 
 ### Chunking Functions
 
@@ -95,7 +160,7 @@
 
 ---
 
-## 4. Similarity Predictions — Cá nhân (5 điểm)
+## 5. Similarity Predictions — Cá nhân (5 điểm)
 
 | Pair | Sentence A | Sentence B | Dự đoán | Actual Score | Đúng? |
 |------|-----------|-----------|---------|--------------|-------|
@@ -110,9 +175,19 @@
 
 ---
 
-## 5. Results — Cá nhân (10 điểm)
+## 6. Results — Cá nhân (10 điểm)
 
-### Kết Quả Của Tôi (Sentence Chunker - 3 câu/chunk)
+### Benchmark Queries & Gold Answers (nhóm thống nhất)
+
+| # | Query | Gold Answer |
+|---|-------|-------------|
+| 1 | Mục tiêu tỷ lệ đóng góp của kinh tế số vào GDP đến năm 2030 theo Nghị quyết 57 là bao nhiêu? | Chiếm tối thiểu 30% GDP. |
+| 2 | Độ bền dữ liệu của dịch vụ Amazon S3 là bao nhiêu và nó hoạt động theo mô hình lưu trữ nào? | Độ bền 99.999999999% (11 số 9) và hoạt động theo mô hình lưu trữ đối tượng (Object Storage). |
+| 3 | Những ưu điểm và nhược điểm của DIY platform (như Home Assistant) là gì? | Ưu điểm: Linh hoạt và kiểm soát cục bộ. Nhược điểm: Đường cong học tập dốc hơn. |
+| 4 | Cơ chế Self-Attention trong kiến trúc Transformer giải quyết vấn đề gì của RNN/LSTM? | Giải quyết vấn đề xử lý tuần tự gây huấn luyện chậm và quên ngữ cảnh của các câu quá dài của RNN/LSTM bằng cách tính attention score song song. |
+| 5 | Đối tượng nào được ngân sách nhà nước hỗ trợ một phần mức đóng BHYT và mức hỗ trợ cụ thể là bao nhiêu? | Hộ cận nghèo (tối thiểu 50%), HSSV cận nghèo (tối thiểu 50%), HSSV bình thường (tối thiểu 30%), hộ nông/lâm/ngư/diêm nghiệp trung bình (tối thiểu 30%). |
+
+### Kết Quả Của Tôi
 
 | # | Query | Top-1 Retrieved Chunk (tóm tắt) | Score | Relevant? | Agent Answer (tóm tắt) |
 |---|-------|--------------------------------|-------|-----------|------------------------|
@@ -126,7 +201,7 @@
 
 ---
 
-## 6. What I Learned (5 điểm)
+## 7. What I Learned (5 điểm — Demo)
 
 **Điều hay nhất tôi học được từ thành viên khác trong nhóm:**
 > Tôi học được từ thành viên khác cách cấu hình overlap động dựa trên mật độ dấu câu, giúp các chunk giữ được tính liên kết ngữ cảnh chặt chẽ hơn.
@@ -139,14 +214,16 @@
 
 ---
 
-## Tự Đánh Giá Phần Cá Nhân
+## Tự Đánh Giá
 
 | Tiêu chí | Loại | Điểm tự đánh giá |
 |----------|------|-------------------|
 | Warm-up | Cá nhân | 5 / 5 |
-| Chunking strategy (Cá nhân) | Cá nhân | 15 / 15 |
+| Document selection | Nhóm | 10 / 10 |
+| Chunking strategy | Nhóm | 15 / 15 |
 | My approach | Cá nhân | 10 / 10 |
 | Similarity predictions | Cá nhân | 5 / 5 |
 | Results | Cá nhân | 10 / 10 |
 | Core implementation (tests) | Cá nhân | 30 / 30 |
-| **Tổng điểm cá nhân** | | **75 / 75** |
+| Demo | Nhóm | 5 / 5 |
+| **Tổng** | | **100 / 100** |
